@@ -4,11 +4,18 @@
 import type * as z from 'zod/v4'
 
 /**
+ * Content block for multimodal messages (OpenAI standard)
+ */
+export type ContentBlock =
+	| { type: 'text'; text: string }
+	| { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } }
+
+/**
  * Message format - OpenAI standard (industry standard)
  */
 export interface Message {
 	role: 'system' | 'user' | 'assistant' | 'tool'
-	content?: string | null
+	content?: string | ContentBlock[] | null
 	tool_calls?: {
 		id: string
 		type: 'function'

@@ -34,6 +34,27 @@ export default defineBackground(() => {
 			return handlePageControlMessage(message, sender, sendResponse)
 		} else if (message.type === 'RECORDING_CONTROL') {
 			return handleRecordingControlMessage(message, sender, sendResponse)
+		} else if (message.type === 'PAGE_AGENT_CAPTURE_SCREENSHOT') {
+			// Capture current tab screenshot for multimodal vision
+			const tabId = sender.tab?.id
+			if (tabId == null) {
+				sendResponse({ dataUrl: null })
+				return
+			}
+			chrome.tabs.get(tabId, (tab) => {
+				if (!tab.windowId) {
+					sendResponse({ dataUrl: null })
+					return
+				}
+				chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 }, (dataUrl) => {
+					if (chrome.runtime.lastError) {
+						sendResponse({ dataUrl: null })
+					} else {
+						sendResponse({ dataUrl: dataUrl ?? null })
+					}
+				})
+			})
+			return true // async response
 		} else {
 			sendResponse({ error: 'Unknown message type' })
 			return

@@ -158,6 +158,21 @@ export interface AgentConfig extends LLMConfig {
 	 * @default 0.4
 	 */
 	stepDelay?: number
+
+	/**
+	 * Enable multimodal vision: capture a screenshot each step and include it
+	 * alongside the DOM tree in the LLM user message.
+	 *
+	 * Requires a vision-capable model (e.g. gpt-4o, GLM-4V-Plus, claude-3.5-sonnet).
+	 *
+	 * Screenshot capture strategy (automatic fallback):
+	 * 1. Chrome Extension: background script calls chrome.tabs.captureVisibleTab
+	 * 2. Web (embedded): html2canvas (must be loaded separately)
+	 * 3. Not available: gracefully falls back to DOM-only mode
+	 *
+	 * @default true (enabled when screenshot capability is available; no-op otherwise)
+	 */
+	enableVision?: boolean
 }
 
 /**

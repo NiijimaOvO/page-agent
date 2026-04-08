@@ -226,6 +226,66 @@ export class PageController extends EventTarget {
 		dom.cleanUpHighlights()
 	}
 
+	/**
+	 * Capture a screenshot of the current page as a base64 data URL.
+	 *
+	 * In Chrome Extension context: delegate to background via postMessage
+	 * (background calls chrome.tabs.captureVisibleTab and returns base64).
+	 *
+	 * In embedded web context: use html2canvas if available, otherwise
+	 * return null (graceful degradation - DOM-only mode).
+	 *
+	 * @returns base64 data URL (e.g. "data:image/png;base64,...") or null
+	 */
+	async captureScreenshot(): Promise<string | null> {
+		// Extension context: request background to capture via chrome.tabs.captureVisibleTab
+		if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+			try {
+				const dataUrl = await new Promise<string | null>((resolve) => {
+					chrome.runtime.sendMessage({ type: 'PAGE_AGENT_CAPTURE_SCREENSHOT' }, (response) => {
+						if (chrome.runtime.lastError) {
+							resolve(null)
+						} else {
+							resolve(response?.dataUrl ?? null)
+						}
+					})
+				})
+				return dataUrl
+			} catch {
+				return null
+			}
+		}
+
+		// Web context: use html2canvas if available
+		// html2canvas must be loaded separately (npm install html2canvas)
+		// @ts-ignore
+		if (typeof window.html2canvas === 'function') {
+			try {
+				// Temporarily hide mask overlay so we capture the real page
+				if (this.mask) this.mask.wrapper.style.display = 'none'
+
+				// @ts-ignore
+				const canvas = await window.html2canvas(document.body, {
+					useCORS: true,
+					allowTaint: false,
+					logging: false,
+					scale: 0.75, // reduce size to keep token cost low
+				})
+				const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
+
+				if (this.mask) this.mask.wrapper.style.display = ''
+				return dataUrl
+			} catch (e) {
+				if (this.mask) this.mask.wrapper.style.display = ''
+				console.warn('[PageController] html2canvas failed:', e)
+				return null
+			}
+		}
+
+		// No screenshot capability available — graceful degradation
+		return null
+	}
+
 	// ======= Element Actions =======
 
 	/**

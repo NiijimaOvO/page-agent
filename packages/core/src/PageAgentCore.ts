@@ -21,6 +21,7 @@ import type {
 	MacroToolInput,
 	MacroToolResult,
 } from './types'
+import type { ContentBlock } from '@page-agent/llms'
 import { assert, fetchLlmsTxt, normalizeResponse, uid, waitFor } from './utils'
 
 export { tool, type PageAgentTool } from './tools'
@@ -92,6 +93,8 @@ export class PageAgentCore extends EventTarget {
 		lastURL: '',
 		/** Browser state */
 		browserState: null as BrowserState | null,
+		/** Screenshot data URL from current step (null = not captured / not available) */
+		screenshotDataUrl: null as string | null,
 	}
 
 	constructor(config: PageAgentCoreConfig) {
@@ -225,7 +228,7 @@ export class PageAgentCore extends EventTarget {
 		this.#observations = []
 
 		// Reset internal states
-		this.#states = { totalWaitTime: 0, lastURL: '', browserState: null }
+		this.#states = { totalWaitTime: 0, lastURL: '', browserState: null, screenshotDataUrl: null }
 
 		let step = 0
 
@@ -240,6 +243,14 @@ export class PageAgentCore extends EventTarget {
 				console.log(chalk.blue.bold('👀 Observing...'))
 
 				this.#states.browserState = await this.pageController.getBrowserState()
+
+				// Capture screenshot for multimodal LLM (graceful: null if not supported)
+				if (this.config.enableVision !== false) {
+					this.#states.screenshotDataUrl = await this.pageController.captureScreenshot()
+				} else {
+					this.#states.screenshotDataUrl = null
+				}
+
 				await this.#handleObservations(step)
 
 				// assemble prompts
@@ -549,7 +560,7 @@ export class PageAgentCore extends EventTarget {
 		}
 	}
 
-	async #assembleUserPrompt(): Promise<string> {
+	async #assembleUserPrompt(): Promise<string | ContentBlock[]> {
 		const browserState = this.#states.browserState!
 
 		let prompt = ''
@@ -615,6 +626,27 @@ export class PageAgentCore extends EventTarget {
 		prompt += pageContent + '\n'
 		prompt += browserState.footer + '\n\n'
 		prompt += '</browser_state>\n\n'
+
+		// If screenshot is available, return multimodal ContentBlock[]
+		const screenshotDataUrl = this.#states.screenshotDataUrl
+		if (screenshotDataUrl) {
+			prompt +=
+				'A screenshot of the current page is attached. ' +
+				'Use it together with the DOM tree above to better understand the page layout, ' +
+				'visual hierarchy, and element positions. ' +
+				'The bracketed numbers in the DOM tree (e.g. [3]) correspond to highlighted elements visible in the screenshot.\n'
+
+			return [
+				{ type: 'text', text: prompt },
+				{
+					type: 'image_url',
+					image_url: {
+						url: screenshotDataUrl,
+						detail: 'low', // use 'high' for complex UIs, but 'low' saves tokens
+					},
+				},
+			] satisfies ContentBlock[]
+		}
 
 		return prompt
 	}

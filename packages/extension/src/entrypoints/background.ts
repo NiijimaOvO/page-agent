@@ -1,5 +1,9 @@
 import { handlePageControlMessage } from '@/agent/RemotePageController.background'
 import { handleTabControlMessage, setupTabEventsPort } from '@/agent/TabsController.background'
+import {
+	handleRecordingControlMessage,
+	recoverRecordingState,
+} from '@/agent/EventRecorder.background'
 
 export default defineBackground(() => {
 	console.log('[Background] Service Worker started')
@@ -7,6 +11,10 @@ export default defineBackground(() => {
 	// tab change events
 
 	setupTabEventsPort()
+
+	// recover recording state after SW restart
+
+	recoverRecordingState()
 
 	// generate user auth token
 
@@ -24,6 +32,8 @@ export default defineBackground(() => {
 			return handleTabControlMessage(message, sender, sendResponse)
 		} else if (message.type === 'PAGE_CONTROL') {
 			return handlePageControlMessage(message, sender, sendResponse)
+		} else if (message.type === 'RECORDING_CONTROL') {
+			return handleRecordingControlMessage(message, sender, sendResponse)
 		} else {
 			sendResponse({ error: 'Unknown message type' })
 			return
